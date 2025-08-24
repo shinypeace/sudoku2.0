@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, minimum-scale=1.0">
+    <title>Судоку</title>
+    <!-- VK Bridge -->
+    <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --font-family: 'Nunito', sans-serif;
+            --bg-color: #f0f2f5;
+            --text-color: #1c1e21;
+            --text-color-secondary: #606770;
+            --primary-color: #1877f2;
+            --accent-color: #fa383e;
+            --border-color: #dddfe2;
+            --cell-bg: #ffffff;
+            --cell-highlight-area-bg: #0000000e;
+            --cell-highlight-number-bg: #008cff2c;
+            --cell-selected-bg: #008cff94;
+            --cell-error-color: #fa383e;
+            --cell-initial-color: #1c1e21;
+            --cell-player-color: #1877f2;
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --modal-bg: rgba(240, 242, 245, 0.8);
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #18191a;
+            --text-color: #e4e6eb;
+            --text-color-secondary: #b0b3b8;
+            --primary-color: #2d88ff;
+            --border-color: #3a3a3c;
+            --cell-bg: #242526;
+            --cell-highlight-area-bg: #ffffff14;
+            --cell-highlight-number-bg: #4599ff3a;
+            --cell-selected-bg: #4599ff96;
+            --cell-initial-color: #e4e6eb;
+            --cell-player-color: #4599ff;
+            --shadow-color: rgba(0, 0, 0, 0.3);
+            --modal-bg: rgba(24, 25, 26, 0.8);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; overscroll-behavior-y: contain; }
+        body { font-family: var(--font-family); background-color: var(--bg-color); color: var(--text-color); display: flex; justify-content: center; align-items: center; transition: background-color 0.3s, color 0.3s; overflow: hidden; }
+       
+        #app { width: 100%; height: 100%; max-width: 500px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 10px; padding-top: env(safe-area-inset-top, 10px); padding-bottom: env(safe-area-inset-bottom, 10px); user-select: none; -webkit-user-select: none; }
+        .hidden { display: none !important; }
+
+        #main-menu {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+            gap: clamp(1rem, 4vh, 2rem);
+        }
+        .title-container { text-align: center; }
+        .title-container h1 { font-size: clamp(2.5rem, 12vw, 4rem); font-weight: 800; color: var(--primary-color); }
+        .title-container p { font-size: clamp(1rem, 4vw, 1.5rem); font-weight: 700; color: var(--text-color-secondary); margin-top: -10px; }
+        .difficulty-buttons { display: flex; flex-direction: column; gap: clamp(10px, 2vh, 15px); width: 100%; max-width: 320px; }
+        .menu-button {
+            background-color: var(--cell-bg);
+            color: var(--text-color);
+            font-size: clamp(1rem, 2.5vh, 1.2rem);
+            font-weight: 700;
+            border: 1px solid var(--border-color);
+            padding: clamp(12px, 2.2vh, 18px) 20px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px var(--shadow-color);
+        }
+        .menu-button:hover { transform: translateY(-2px); box-shadow: 0 4px 8px var(--shadow-color); }
+        .stats-button { background-color: var(--primary-color); color: #fff; border-color: var(--primary-color); }
+       
+        #menu-footer { display: flex; flex-direction: column; align-items: center; gap: 15px; }
+        .theme-switcher { display: flex; align-items: center; gap: 12px; cursor: pointer; color: var(--text-color-secondary); }
+        .theme-switcher svg { width: 24px; height: 24px; stroke: var(--text-color); }
+        .theme-toggle { width: 44px; height: 24px; background-color: var(--border-color); border-radius: 12px; position: relative; transition: background-color 0.3s; }
+        .theme-toggle::before { content: ''; position: absolute; width: 18px; height: 18px; background-color: var(--cell-bg); border-radius: 50%; top: 3px; left: 3px; transition: transform 0.3s ease; }
+        [data-theme="dark"] .theme-toggle { background-color: var(--primary-color); }
+        [data-theme="dark"] .theme-toggle::before { transform: translateX(20px); }
+
+        #game-screen {
+            width: 100%;
+            height: 100%;
+            display: grid;
+            grid-template-rows: auto 1fr auto;
+            gap: 5px;
+        }
+        header { display: flex; justify-content: space-between; align-items: center; padding: 5px; width: 100%; }
+        .icon-button { background: none; border: none; cursor: pointer; width: 48px; height: 48px; display: flex; justify-content: center; align-items: center; color: var(--text-color-secondary); }
+        .icon-button svg { width: 28px; height: 28px; }
+        #game-info { text-align: center; }
+        #difficulty-display { font-weight: 700; font-size: 1.1rem; }
+        #timer { font-size: 1rem; color: var(--text-color-secondary); }
+        #lives { display: flex; gap: 4px; color: var(--accent-color); }
+       
+        #board-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            width: 100%;
+            min-height: 0;
+        }
+       
+        #sudoku-board {
+            border-collapse: collapse;
+            border: 3px solid var(--text-color);
+            aspect-ratio: 1 / 1;
+            margin: auto;
+        }
+        #sudoku-board td {
+            border: 1px solid var(--border-color);
+            text-align: center;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            width: 11.111%;
+            height: 11.111%;
+        }
+       
+        #sudoku-board td:nth-child(3n) { border-right: 2px solid var(--text-color); }
+        #sudoku-board tr:nth-child(3n) { border-bottom: 2px solid var(--text-color); }
+        #sudoku-board td:first-child { border-left: 2px solid var(--text-color); }
+        #sudoku-board tr:first-child td { border-top: 2px solid var(--text-color); }
+
+        .initial-number { color: var(--cell-initial-color); font-weight: 800; }
+        .player-number { color: var(--cell-player-color); }
+        .incorrect { color: var(--cell-error-color) !important; animation: shake 0.3s; }
+        .highlight-area { background-color: var(--cell-highlight-area-bg); }
+        .highlight-number { background-color: var(--cell-highlight-number-bg) !important; }
+        .selected { background-color: var(--cell-selected-bg) !important; }
+
+        #controls { display: flex; flex-direction: column; gap: clamp(5px, 1.5vh, 10px); padding: 10px; width: 100%; }
+        #number-pad { display: grid; grid-template-columns: repeat(9, 1fr); gap: min(2vw, 8px); }
+        #action-pad { display: flex; justify-content: space-between; gap: min(2vw, 8px); }
+        .control-button {
+            background-color: var(--cell-bg);
+            color: var(--primary-color);
+            font-size: clamp(1rem, 4vh, 1.5rem);
+            font-weight: 700;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: clamp(40px, 12vw, 60px);
+        }
+        #number-pad .control-button { aspect-ratio: 1 / 1.2; height: auto; }
+        #action-pad .control-button { flex: 1; }
+       
+        #action-pad .control-button svg { width: clamp(20px, 6vw, 28px); height: clamp(20px, 6vw, 28px); }
+        #action-pad .control-button .ad-badge { font-size: clamp(8px, 2vw, 10px); width: clamp(16px, 4vw, 20px); height: clamp(16px, 4vw, 20px); }
+        .control-button:active { transform: scale(0.95); background-color: var(--border-color); }
+       
+        .hint-button { position: relative; overflow: hidden; }
+        .ad-badge {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background-color: var(--primary-color);
+            color: var(--cell-bg);
+            font-size: 9px;
+            font-weight: 800;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--cell-bg);
+        }
+        [data-theme="dark"] .ad-badge { color: var(--text-color); }
+
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--modal-bg); backdrop-filter: blur(5px); display: flex; justify-content: center; align-items: center; z-index: 1000; padding: 20px; animation: fadeIn 0.3s ease; }
+        .modal-content { background-color: var(--cell-bg); padding: 25px; border-radius: 16px; box-shadow: 0 4px 20px var(--shadow-color); text-align: center; width: 100%; max-width: 400px; max-height: 90vh; display: flex; flex-direction: column; }
+        .modal-body { flex-grow: 1; overflow-y: auto; text-align: left; padding-right: 10px; margin-right: -10px; }
+        .modal-content h2 { font-size: 2rem; margin-bottom: 15px; }
+        .modal-content h3 { font-size: 1.5rem; margin-bottom: 20px; }
+        .modal-content p { margin-bottom: 25px; font-size: 1.1rem; color: var(--text-color-secondary); }
+        .modal-buttons { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; flex-shrink: 0; }
+        .modal-button { font-size: 1.1rem; padding: 15px; }
+        .primary { background-color: var(--primary-color); color: #fff; border: none; }
+       
+        #stats-table-container { width: 100%; }
+        .stats-table { width: 100%; border-collapse: collapse; }
+        .stats-table th, .stats-table td { padding: 12px 15px; text-align: center; border-bottom: 1px solid var(--border-color); }
+        .stats-table th { font-size: 0.9rem; font-weight: 700; color: var(--text-color-secondary); }
+        .stats-table td:first-child { font-weight: 700; text-align: left; }
+        .stats-table tbody tr:last-child td { border-bottom: none; }
+       
+        @media screen and (max-width: 480px) {
+            .stats-table { font-size: clamp(0.8rem, 3vw, 1rem); }
+            .stats-table th, .stats-table td { padding: 8px 10px; }
+            .stats-table thead { display: none; }
+            .stats-table tr { display: block; border: 1px solid var(--border-color); margin-bottom: 1em; border-radius: 8px; }
+            .stats-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                border: none;
+                border-bottom: 1px solid var(--bg-color);
+                text-align: right;
+                padding: 10px 15px;
+            }
+            .stats-table td:last-child { border-bottom: 0; }
+            .stats-table td:before {
+                content: attr(data-label);
+                font-weight: bold;
+                color: var(--text-color-secondary);
+                text-align: left;
+                margin-right: 10px;
+            }
+        }
+        .toast-notification {
+            position: fixed;
+            bottom: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: rgba(0, 0, 0, 0.75);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-size: 1rem;
+            font-weight: 600;
+            z-index: 2000;
+            opacity: 0;
+            transition: opacity 0.4s ease, transform 0.4s ease;
+            pointer-events: none;
+        }
+        .toast-notification.show {
+            opacity: 1;
+            transform: translate(-50%, -20px);
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <div id="main-menu">
+            <div class="title-container">
+                <h1>Судоку</h1>
+                <p>Классическая головоломка</p>
+            </div>
+            <div class="difficulty-buttons">
+                <button class="menu-button" data-difficulty="easy">Легкий</button>
+                <button class="menu-button" data-difficulty="medium">Средний</button>
+                <button class="menu-button" data-difficulty="hard">Сложный</button>
+                <button class="menu-button" data-difficulty="expert">Эксперт</button>
+                <button class="menu-button" data-difficulty="extreme">Экстремальный</button>
+                <button id="stats-button" class="menu-button stats-button">Статистика</button>
+            </div>
+            <div id="menu-footer">
+                <div class="theme-switcher">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                    <div class="theme-toggle"></div>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                </div>
+            </div>
+        </div>
+
+
+        <div id="game-screen" class="hidden">
+            <header>
+                 <button id="pause-btn" class="icon-button">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path></svg>
+                 </button>
+                <div id="game-info">
+                    <div id="difficulty-display"></div>
+                    <div id="timer">00:00</div>
+                </div>
+                <div id="lives"></div>
+             </header>
+            <div id="board-container">
+                <table id="sudoku-board"></table>
+            </div>
+            <div id="controls">
+                <div id="number-pad"></div>
+                <div id="action-pad"></div>
+            </div>
+        </div>
+
+
+        <div id="pause-modal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <h2>Пауза</h2>
+                <div class="modal-buttons">
+                    <button id="resume-button" class="menu-button primary">Продолжить</button>
+                    <button id="restart-button" class="menu-button">Начать заново</button>
+                    <button id="main-menu-btn-pause" class="menu-button">Главное меню</button>
+                </div>
+            </div>
+        </div>
+        <div id="game-over-modal" class="modal-overlay hidden">
+             <div class="modal-content">
+                <h2>Вы проиграли</h2>
+                <div class="modal-buttons">
+                    <button id="extra-life-btn" class="menu-button primary">Доп. жизнь (реклама)</button>
+                    <button id="restart-game-over-btn" class="menu-button">Начать заново</button>
+                    <button id="main-menu-game-over-btn" class="menu-button">Главное меню</button>
+                </div>
+            </div>
+        </div>
+        <div id="win-modal" class="modal-overlay hidden">
+             <div class="modal-content">
+                <h2>Поздравляем!</h2>
+                <p id="completion-time"></p>
+                <div class="modal-buttons">
+                    <button id="new-game-win-btn" class="menu-button primary">Новая игра</button>
+                    <button id="main-menu-win-btn" class="menu-button">Главное меню</button>
+                </div>
+            </div>
+        </div>
+        <div id="stats-modal" class="modal-overlay hidden">
+            <div class="modal-content">
+                <h3>Статистика</h3>
+                <div class="modal-body">
+                     <div id="stats-table-container"></div>
+                </div>
+                <div class="modal-buttons">
+                    <button id="close-stats-btn" class="menu-button primary">Закрыть</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('contextmenu', e => e.preventDefault());
+
+        // --- VK Bridge Integration ---
+        let isVK = false;
+        let vkUserId = null;
+        const STATS_VK_KEY = 'sudokuGameStats_v1';
+
+        // --- DOM Elements ---
+        const mainMenu = document.getElementById('main-menu');
+        const difficultyButtonsContainer = document.querySelector('.difficulty-buttons');
+        const themeSwitcher = document.querySelector('.theme-switcher');
+        const gameScreen = document.getElementById('game-screen');
+        const pauseBtn = document.getElementById('pause-btn');
+        const difficultyDisplay = document.getElementById('difficulty-display');
+        const timerDisplay = document.getElementById('timer');
+        const livesDisplay = document.getElementById('lives');
+        const sudokuBoard = document.getElementById('sudoku-board');
+        const numberPad = document.getElementById('number-pad');
+        const actionPad = document.getElementById('action-pad');
+        const pauseModal = document.getElementById('pause-modal');
+        const resumeButton = document.getElementById('resume-button');
+        const restartButton = document.getElementById('restart-button');
+        const mainMenuBtnFromPause = document.getElementById('main-menu-btn-pause');
+        const gameOverModal = document.getElementById('game-over-modal');
+        const extraLifeBtn = document.getElementById('extra-life-btn');
+        const restartGameOverBtn = document.getElementById('restart-game-over-btn');
+        const mainMenuGameOverBtn = document.getElementById('main-menu-game-over-btn');
+        const winModal = document.getElementById('win-modal');
+        const completionTimeDisplay = document.getElementById('completion-time');
+        const newGameWinBtn = document.getElementById('new-game-win-btn');
+        const mainMenuWinBtn = document.getElementById('main-menu-win-btn');
+        const statsButton = document.getElementById('stats-button');
+        const statsModal = document.getElementById('stats-modal');
+        const closeStatsBtn = document.getElementById('close-stats-btn');
+        
+        // --- Game State ---
+        let timerInterval;
+        let startTime;
+        let elapsedTime = 0;
+        const difficultyLevels = { easy: 30, medium: 40, hard: 50, expert: 55, extreme: 60 };
+        const difficultyMap = { easy: 'Легкий', medium: 'Средний', hard: 'Сложный', expert: 'Эксперт', extreme: 'Экстремальный' };
+        let currentLevel = '';
+        let selectedCell = null;
+        let solutionGrid = [];
+        let initialGrid = [];
+        let playerGrid = [];
+        let lives = 3;
+        let isPaused = false;
+        let stats = {};
+       
+        // --- VK Bridge Functions ---
+        async function initVK() {
+            try {
+                await vkBridge.send('VKWebAppInit');
+                isVK = true;
+                const userInfo = await vkBridge.send('VKWebAppGetUserInfo');
+                vkUserId = userInfo.id;
+                await loadStats();
+                vkBridge.send("VKWebAppShowBannerAd", { banner_location: 'bottom' }).catch(e => console.error("Banner Ad Init Error:", e));
+                console.log('VK Bridge initialized');
+            } catch (error) {
+                console.error('VK Bridge init failed:', error);
+                isVK = false;
+                await loadStats(); // Load from localStorage if VK fails
+            }
+        }
+
+        async function saveStats() {
+            const dataString = JSON.stringify(stats);
+            localStorage.setItem(STATS_VK_KEY, dataString); // Fallback
+            if (isVK && vkUserId) {
+                try {
+                    await vkBridge.send('VKWebAppStorageSet', { key: STATS_VK_KEY, value: dataString });
+                } catch (e) { console.error('VK Storage save failed:', e); }
+            }
+        }
+       
+        async function loadStats() {
+            let loadedData = null;
+            if (isVK && vkUserId) {
+                try {
+                    const data = await vkBridge.send('VKWebAppStorageGet', { keys: [STATS_VK_KEY] });
+                    if (data.keys[0].value) {
+                        loadedData = data.keys[0].value;
+                    }
+                } catch (e) { console.error('VK Storage load failed:', e); }
+            }
+            if (!loadedData) {
+                loadedData = localStorage.getItem(STATS_VK_KEY);
+            }
+            if (loadedData) {
+                try {
+                    stats = JSON.parse(loadedData);
+                } catch (e) {
+                    console.error("Failed to parse stats", e);
+                    stats = {};
+                }
+            }
+        }
+
+        // --- App Initialization ---
+        async function init() {
+            await initVK();
+            loadTheme();
+            addEventListeners();
+            showMainMenu();
+        }
+
+        // --- Screen Management ---
+        function showMainMenu() {
+            mainMenu.classList.remove('hidden');
+            gameScreen.classList.add('hidden');
+            if(isVK) vkBridge.send("VKWebAppShowBannerAd", { banner_location: 'bottom' }).catch(e => console.error("Banner Ad Error:", e));
+        }
+
+        function startGame(level) {
+            currentLevel = level;
+            difficultyDisplay.textContent = difficultyMap[level];
+           
+            mainMenu.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            resetGame();
+            if(isVK) vkBridge.send("VKWebAppShowBannerAd", { banner_location: 'bottom' }).catch(e => console.error("Banner Ad Error:", e));
+            setTimeout(adjustBoardSize, 0);
+        }
+       
+        // --- Game Logic ---
+        function resetGame() {
+            lives = 3;
+            elapsedTime = 0;
+            isPaused = false;
+            selectedCell = null;
+            clearInterval(timerInterval);
+            updateLivesDisplay();
+            generateSudoku();
+            drawBoard();
+            startTimer();
+        }
+
+        function generateSudoku() {
+            solutionGrid = createFullGrid();
+            initialGrid = JSON.parse(JSON.stringify(solutionGrid));
+            removeCells(initialGrid, difficultyLevels[currentLevel]);
+            playerGrid = JSON.parse(JSON.stringify(initialGrid));
+        }
+
+        function drawBoard() {
+            sudokuBoard.innerHTML = '';
+            for (let r = 0; r < 9; r++) {
+                const row = sudokuBoard.insertRow();
+                for (let c = 0; c < 9; c++) {
+                    const cell = row.insertCell();
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    const initialValue = initialGrid[r][c];
+                    const playerValue = playerGrid[r][c];
+                    if (initialValue !== null) {
+                        cell.textContent = initialValue;
+                        cell.classList.add('initial-number');
+                    } else if (playerValue !== null) {
+                        cell.textContent = playerValue;
+                        cell.classList.add('player-number');
+                    }
+                }
+            }
+        }
+
+        function adjustBoardSize() {
+            const container = document.getElementById('board-container');
+            if (!container || !sudokuBoard) return;
+            const size = Math.min(container.clientWidth, container.clientHeight);
+            sudokuBoard.style.width = `${size}px`;
+            sudokuBoard.style.height = `${size}px`;
+            const fontSize = `${size / 20}px`;
+            sudokuBoard.querySelectorAll('td').forEach(cell => {
+                cell.style.fontSize = fontSize;
+            });
+        }
+
+        // --- User Interaction ---
+        function handleCellClick(cell) {
+            if (isPaused) return;
+            if (selectedCell === cell) {
+                selectedCell.classList.remove('selected');
+                selectedCell = null;
+                clearHighlights();
+                return;
+            }
+            if (selectedCell) selectedCell.classList.remove('selected');
+            clearHighlights();
+            selectedCell = cell;
+            selectedCell.classList.add('selected');
+            const row = cell.dataset.row;
+            const col = cell.dataset.col;
+            highlightArea(row, col);
+            if (cell.textContent) highlightNumber(cell.textContent);
+        }
+
+        function handleNumberInput(num) {
+            if (!selectedCell || selectedCell.classList.contains('initial-number') || isPaused) return;
+            const r = parseInt(selectedCell.dataset.row);
+            const c = parseInt(selectedCell.dataset.col);
+
+            if (num === null) {
+                playerGrid[r][c] = null;
+                selectedCell.textContent = '';
+                selectedCell.classList.remove('incorrect', 'player-number');
+                return;
+            }
+
+            playerGrid[r][c] = num;
+            selectedCell.textContent = num;
+            selectedCell.classList.add('player-number');
+           
+            if (num !== solutionGrid[r][c]) {
+                selectedCell.classList.add('incorrect');
+                loseLife();
+            } else {
+                selectedCell.classList.remove('incorrect');
+                clearHighlights();
+                highlightNumber(num);
+                highlightArea(r,c);
+                selectedCell.classList.add('selected');
+                checkWin();
+            }
+        }
+       
+        async function handleHint() {
+            if(isPaused || !isVK) return;
+             try {
+                const adStatus = await vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward' });
+                if (adStatus.result) {
+                    const adResult = await vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' });
+                    if (adResult.result) {
+                         const emptyCells = [];
+                        for(let r=0; r<9; r++) for(let c=0; c<9; c++) if(playerGrid[r][c] === null) emptyCells.push({r, c});
+                        
+                        if (emptyCells.length > 0) {
+                            const randomCell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+                            handleCellClick(sudokuBoard.rows[randomCell.r].cells[randomCell.c]);
+                            handleNumberInput(solutionGrid[randomCell.r][randomCell.c]);
+                        }
+                    } else {
+                        showToast('Просмотрите рекламу до конца');
+                    }
+                } else {
+                    showToast('Подсказка пока недоступна');
+                }
+            } catch (error) {
+                console.error('Rewarded ad error:', error);
+                showToast('Ошибка при показе рекламы');
+            }
+        }
+
+        function loseLife() {
+            lives--;
+            updateLivesDisplay();
+            if (lives <= 0) {
+                clearInterval(timerInterval);
+                gameOverModal.classList.remove('hidden');
+                onGameEnd();
+            }
+        }
+
+        async function getExtraLife() {
+            if (!isVK) return;
+            try {
+                const adStatus = await vkBridge.send('VKWebAppCheckNativeAds', { ad_format: 'reward' });
+                if (adStatus.result) {
+                    const adResult = await vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' });
+                    if (adResult.result) {
+                        lives++;
+                        updateLivesDisplay();
+                        gameOverModal.classList.add('hidden');
+                        startTimer();
+                        if(isVK) vkBridge.send("VKWebAppShowBannerAd", { banner_location: 'bottom' }).catch(e => console.error("Banner Ad Error:", e));
+                    } else {
+                        showToast('Просмотрите рекламу до конца');
+                    }
+                } else {
+                    showToast('Доп. жизнь пока недоступна');
+                }
+            } catch (error) {
+                console.error('Rewarded ad error:', error);
+                showToast('Ошибка при показе рекламы');
+            }
+        }
+
+        function updateLivesDisplay() {
+            livesDisplay.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const heart = document.createElement('span');
+                heart.innerHTML = i < lives
+                    ? `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"></path></svg>`
+                    : `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" style="opacity: 0.3;"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"></path></svg>`;
+                livesDisplay.appendChild(heart);
+            }
+        }
+
+        function clearHighlights() {
+            document.querySelectorAll('#sudoku-board td').forEach(c => c.classList.remove('highlight-area', 'highlight-number'));
+        }
+        function highlightArea(row, col) {
+            for (let i = 0; i < 9; i++) {
+                sudokuBoard.rows[row].cells[i].classList.add('highlight-area');
+                sudokuBoard.rows[i].cells[col].classList.add('highlight-area');
+            }
+        }
+        function highlightNumber(num) {
+            document.querySelectorAll('#sudoku-board td').forEach(cell => {
+                if (cell.textContent == num) cell.classList.add('highlight-number');
+            });
+        }
+
+        function checkWin() {
+            for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (playerGrid[r][c] !== solutionGrid[r][c]) return false;
+            
+            clearInterval(timerInterval);
+            completionTimeDisplay.textContent = `Время: ${timerDisplay.textContent}`;
+            winModal.classList.remove('hidden');
+            updateStatsOnWin();
+            onGameEnd();
+            return true;
+        }
+
+        function onGameEnd() {
+            if(isVK) vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' }).catch(e=>console.error("Interstitial Ad Error:", e));
+        }
+       
+        function startTimer() {
+            clearInterval(timerInterval);
+            startTime = Date.now() - elapsedTime * 1000;
+            timerInterval = setInterval(() => {
+                elapsedTime = Math.floor((Date.now() - startTime) / 1000);
+                const minutes = String(Math.floor(elapsedTime / 60)).padStart(2, '0');
+                const seconds = String(elapsedTime % 60).padStart(2, '0');
+                timerDisplay.textContent = `${minutes}:${seconds}`;
+             }, 1000);
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            if (isPaused) {
+                clearInterval(timerInterval);
+                pauseModal.classList.remove('hidden');
+            } else {
+                startTimer();
+                pauseModal.classList.add('hidden');
+            }
+        }
+
+        function loadTheme() {
+            const currentTheme = localStorage.getItem('sudokuTheme') || 'light';
+            document.body.dataset.theme = currentTheme;
+        }
+
+        function toggleTheme() {
+            const newTheme = document.body.dataset.theme === 'light' ? 'dark' : 'light';
+            document.body.dataset.theme = newTheme;
+            localStorage.setItem('sudokuTheme', newTheme);
+        }
+
+        function updateStatsOnWin() {
+            if (!stats[currentLevel]) {
+                stats[currentLevel] = { wins: 0, bestTime: null };
+            }
+            const levelStats = stats[currentLevel];
+            levelStats.wins++;
+            const currentTime = elapsedTime;
+            if (levelStats.bestTime === null || currentTime < levelStats.bestTime) {
+                levelStats.bestTime = currentTime;
+            }
+            saveStats();
+        }
+
+        function renderStatsTable() {
+            const container = document.getElementById('stats-table-container');
+            container.innerHTML = '';
+            const table = document.createElement('table');
+            table.className = 'stats-table';
+            const headers = ['Сложность', 'Побед', 'Лучшее время'];
+            const thead = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            headers.forEach(text => { const th = document.createElement('th'); th.textContent = text; headerRow.appendChild(th); });
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+           
+            const tbody = document.createElement('tbody');
+            Object.keys(difficultyLevels).forEach(levelKey => {
+                const levelName = difficultyMap[levelKey];
+                const levelStats = stats[levelKey] || { wins: 0, bestTime: null };
+                const tr = document.createElement('tr');
+                const formatTime = (seconds) => {
+                     if (seconds === null) return '—';
+                    const min = String(Math.floor(seconds / 60)).padStart(2, '0');
+                    const sec = String(seconds % 60).padStart(2, '0');
+                    return `${min}:${sec}`;
+                 };
+                const statsValues = {
+                    'Сложность': levelName,
+                    'Побед': levelStats.wins > 0 ? levelStats.wins : '—',
+                    'Лучшее время': formatTime(levelStats.bestTime)
+                };
+                headers.forEach(header => {
+                    const td = document.createElement('td');
+                    td.textContent = statsValues[header];
+                    td.dataset.label = header + ': ';
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            container.appendChild(table);
+        }
+        
+        function showToast(message) {
+            const existingToast = document.querySelector('.toast-notification');
+            if(existingToast) existingToast.remove();
+            const toast = document.createElement('div');
+            toast.className = 'toast-notification';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => { toast.classList.add('show'); }, 10);
+            setTimeout(() => { 
+                toast.classList.remove('show'); 
+                toast.addEventListener('transitionend', () => toast.remove()); 
+            }, 3000);
+        }
+
+        function debounce(func, delay) {
+            let timeout;
+            return function(...args) {
+                clearTimeout(timeout);
+                timeout = setTimeout(() => func.apply(this, args), delay);
+            };
+        }
+
+        function addEventListeners() {
+            difficultyButtonsContainer.addEventListener('click', (e) => {
+                const button = e.target.closest('.menu-button');
+                if (button && button.dataset.difficulty) startGame(button.dataset.difficulty);
+            });
+            statsButton.addEventListener('click', () => { renderStatsTable(); statsModal.classList.remove('hidden'); });
+            closeStatsBtn.addEventListener('click', () => statsModal.classList.add('hidden'));
+            themeSwitcher.addEventListener('click', toggleTheme);
+            sudokuBoard.addEventListener('click', (e) => { if (e.target.tagName === 'TD') handleCellClick(e.target); });
+
+            numberPad.innerHTML = '';
+            actionPad.innerHTML = '';
+            for(let i=1; i<=9; i++) {
+                const btn = document.createElement('button');
+                btn.className = 'control-button';
+                btn.textContent = i;
+                btn.onclick = () => handleNumberInput(i);
+                numberPad.appendChild(btn);
+            }
+           
+            const hintBtnPad = document.createElement('button');
+            hintBtnPad.className = 'control-button hint-button';
+            hintBtnPad.innerHTML = `💡<span class="ad-badge">Ad</span>`;
+            hintBtnPad.style.fontSize = 'clamp(1rem, 4vh, 1.8rem)';
+            hintBtnPad.onclick = handleHint;
+           
+            const eraseBtn = document.createElement('button');
+            eraseBtn.className = 'control-button';
+            eraseBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 3H7c-.69 0-1.23.35-1.59.88L0 12l5.41 8.12c.36.53.9.88 1.59.88h15c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-3.7 13.3a.996.996 0 0 1-1.41 0L14 13.41l-2.89 2.89a.996.996 0 1 1-1.41-1.41L12.59 12 9.7 9.11a.996.996 0 1 1 1.41-1.41L14 10.59l2.89-2.89a.996.996 0 1 1 1.41 1.41L15.41 12l2.89 2.89c.38.38.38 1.03 0 1.41z"></path></svg>`;
+            eraseBtn.onclick = () => handleNumberInput(null);
+
+            actionPad.appendChild(hintBtnPad);
+            actionPad.appendChild(eraseBtn);
+           
+            pauseBtn.addEventListener('click', togglePause);
+            resumeButton.addEventListener('click', togglePause);
+            restartButton.addEventListener('click', () => { pauseModal.classList.add('hidden'); resetGame(); });
+            mainMenuBtnFromPause.addEventListener('click', () => { pauseModal.classList.add('hidden'); showMainMenu(); });
+           
+            extraLifeBtn.addEventListener('click', getExtraLife);
+            restartGameOverBtn.addEventListener('click', () => { gameOverModal.classList.add('hidden'); resetGame(); });
+            mainMenuGameOverBtn.addEventListener('click', () => { gameOverModal.classList.add('hidden'); showMainMenu(); });
+
+            newGameWinBtn.addEventListener('click', () => {
+                winModal.classList.add('hidden');
+                const difficulties = Object.keys(difficultyLevels);
+                const randomDifficulty = difficulties[Math.floor(Math.random() * difficulties.length)];
+                startGame(randomDifficulty);
+            });
+            mainMenuWinBtn.addEventListener('click', () => { winModal.classList.add('hidden'); showMainMenu(); });
+            window.addEventListener('resize', debounce(adjustBoardSize, 100));
+        }
+       
+        // --- Sudoku Generation Algorithm ---
+        function createFullGrid() {
+            const grid = Array.from({ length: 9 }, () => Array(9).fill(null));
+            solveSudoku(grid);
+            return grid;
+        }
+        function solveSudoku(grid) {
+            const emptySpot = findEmptySpot(grid);
+            if (!emptySpot) return true;
+            const [row, col] = emptySpot;
+            const nums = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+            for (let num of nums) {
+                if (isValid(grid, row, col, num)) {
+                    grid[row][col] = num;
+                    if (solveSudoku(grid)) return true;
+                    grid[row][col] = null;
+                }
+            }
+            return false;
+        }
+        function findEmptySpot(grid) {
+            for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (grid[r][c] === null) return [r, c];
+            return null;
+        }
+        function isValid(grid, row, col, num) {
+            for (let i = 0; i < 9; i++) if (grid[row][i] === num || grid[i][col] === num) return false;
+            const startRow = row - row % 3, startCol = col - col % 3;
+            for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (grid[i + startRow][j + startCol] === num) return false;
+            return true;
+        }
+        function removeCells(grid, count) {
+            let removed = 0;
+            while (removed < count) {
+                const row = Math.floor(Math.random() * 9);
+                const col = Math.floor(Math.random() * 9);
+                if (grid[row][col] !== null) {
+                    grid[row][col] = null;
+                    removed++;
+                }
+            }
+        }
+
+        init();
+    });
+    </script>
+</body>
+</html>
+
